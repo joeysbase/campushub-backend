@@ -26,3 +26,7 @@ test-results.log
 verify.log
 auto-heal-*
 pr-body.md
+
+# Playwright output
+test-results/
+playwright-report/

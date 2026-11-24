@@ -17,7 +17,7 @@ Agents should skip the paths in `.ignore` (dependencies, lockfiles, build output
 
 ## 1. Dependencies
 
-- **Backend:** TypeScript, Node.js, Express, Mongoose. Dev: `typescript`, `ts-node`, `@types/*`, `prettier`, `eslint` + `typescript-eslint`, for tests `jest`, `ts-jest`, `supertest`, `mongodb-memory-server`. CI uses `anthropics/claude-code-action`.
+- **Backend:** TypeScript, Node.js, Express, Mongoose. Dev: `typescript`, `ts-node`, `@types/*`, `prettier`, `eslint` + `typescript-eslint`, for tests `jest`, `ts-jest`, `supertest`, `mongodb-memory-server`, `@playwright/test`. CI uses `anthropics/claude-code-action`.
 - **Client:** React, React DOM, Vite (`@vitejs/plugin-react`), `axios`, `oxlint`. Styling is CSS Modules only (no CSS framework).
 - Do not add, remove, or swap dependencies without explicit user approval. Propose the change and explain why first.
 - TypeScript only (`.ts` / `.tsx`): no `.js` files in `src/`, `shared/`, or `client/src/`.
@@ -60,15 +60,18 @@ If a task seems to need logic outside its layer, restructure to keep the boundar
 - A known bug is recorded as `test.failing` with a comment, never deleted or skipped. When a fix lands, it turns red; switch it back to `test`.
 - `npm run test:coverage` enforces ≥80% statements and branches for `src/services/` and `src/controllers/`.
 
+- **E2E (`e2e/`, Playwright):** `e2e/scenarios/reservation.feature` holds the Gherkin acceptance criteria, and `e2e/reservation.spec.ts` implements them: one test per scenario with the same name, one `test.step` per Gherkin line. `npm run e2e` starts the API on an in-memory DB (`src/scripts/e2e-server.ts`, port 3100) and the client (port 5180) itself, and runs chromium, firefox and webkit.
+- E2E locators are user-facing only (`getByRole`, `getByLabel`, `getByText`). If an element can't be found that way, fix its accessible name in the UI; never fall back to CSS or XPath.
+
 ## 6. CI (`.github/workflows/ci.yml`)
 
-- Every push to `main` and every PR into `main` runs `npm ci`, `npm run lint`, and `npm test`.
+- Every push to `main` and every PR into `main` runs `npm ci`, `npm run lint`, and `npm test`, plus the Playwright E2E suite in a separate job.
 - If the Jest step fails, the `auto-fix` job runs Claude Code (`anthropics/claude-code-action`, auth from the `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY` repo secret) on the failure log. Claude may edit but not commit, and the job rejects any change outside existing non-test files under `src/`. It re-runs lint and tests, and only if both pass opens a `fix/auto-heal-<run id>` PR into the failing branch.
 - Auto-heal PRs are proposals. A human reviews the diff (root cause, no test changes) and fills in the PR's Audit Log before merging. Never merge one unreviewed.
 
 ## 7. Verify Before Finishing
 
-- Backend: `npx tsc --noEmit` (includes tests), `npm run lint`, `npm test`, and `npm run build`.
+- Backend: `npx tsc --noEmit` (includes tests and `e2e/`), `npm run lint`, `npm test`, and `npm run build`. UI or API behavior changes: also `npm run e2e`.
 - Client (in `client/`): `npx tsc -b`, `npm run lint`, and `npm run build`, all with no warnings.
 - Behavior changes: test with `docker compose up -d`, `npm run seed`, `npm run dev`, including the 400/404/409 paths.
 

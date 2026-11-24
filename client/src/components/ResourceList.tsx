@@ -68,6 +68,9 @@ export const ResourceList = ({ selectedResourceId, onSelect }: ResourceListProps
               <button
                 type="button"
                 className={styles.book}
+                // Every card's button says "Book"; the name says which resource it books.
+                aria-label={`Book ${resource.name}`}
+                aria-pressed={resource.id === selectedResourceId}
                 disabled={!resource.isAvailable}
                 onClick={() => onSelect(resource)}
               >

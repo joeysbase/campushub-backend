@@ -32,29 +32,30 @@ export const UserReservations = ({ reservations: state, resourceNames }: UserRes
 
       {reservations.length > 0 && (
         <ul className={styles.list} aria-busy={isLoading}>
-          {reservations.map((reservation) => (
-            <li key={reservation.id} className={styles.row}>
-              <div className={styles.details}>
-                <span className={styles.name}>
-                  {resourceNames[reservation.resourceId] ?? reservation.resourceId}
+          {reservations.map((reservation) => {
+            const name = resourceNames[reservation.resourceId] ?? reservation.resourceId;
+            const timeRange = formatTimeRange(reservation.startTime, reservation.endTime);
+            return (
+              <li key={reservation.id} className={styles.row}>
+                <div className={styles.details}>
+                  <span className={styles.name}>{name}</span>
+                  <span className={styles.time}>{timeRange}</span>
+                </div>
+                <span className={styles.statusBadge} data-status={reservation.status}>
+                  {reservation.status}
                 </span>
-                <span className={styles.time}>
-                  {formatTimeRange(reservation.startTime, reservation.endTime)}
-                </span>
-              </div>
-              <span className={styles.statusBadge} data-status={reservation.status}>
-                {reservation.status}
-              </span>
-              <button
-                type="button"
-                className={shared.secondaryButton}
-                disabled={cancel.isPending}
-                onClick={() => void cancel.run(reservation.id)}
-              >
-                {cancel.pendingInput === reservation.id ? 'Cancelling…' : 'Cancel'}
-              </button>
-            </li>
-          ))}
+                <button
+                  type="button"
+                  className={shared.secondaryButton}
+                  aria-label={`Cancel booking for ${name}, ${timeRange}`}
+                  disabled={cancel.isPending}
+                  onClick={() => void cancel.run(reservation.id)}
+                >
+                  {cancel.pendingInput === reservation.id ? 'Cancelling…' : 'Cancel'}
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>

@@ -8,3 +8,9 @@ test-results.log
 verify.log
 auto-heal-*
 pr-body.md
+
+# Playwright
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/

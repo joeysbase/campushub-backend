@@ -15,8 +15,9 @@ export default defineConfig({
     // Serve ../shared, which is outside the client root, without opening up the rest of the repo.
     fs: { allow: ['.', sharedDir] },
     // Forward API calls to the Express backend, so the browser sees one origin (no CORS needed).
+    // E2E runs point this at their own API server (see playwright.config.ts).
     proxy: {
-      '/api': 'http://localhost:3000',
+      '/api': process.env.API_PROXY_TARGET ?? 'http://localhost:3000',
     },
   },
 });

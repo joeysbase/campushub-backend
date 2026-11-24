@@ -47,6 +47,40 @@ jobs:
           path: test-results.log
           retention-days: 7
 
+  e2e:
+    name: E2E (Playwright)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            client/package-lock.json
+
+      - name: Install dependencies (API and client)
+        run: |
+          npm ci
+          npm ci --prefix client
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium firefox webkit
+
+      # playwright.config.ts starts the API (in-memory MongoDB) and the Vite client itself.
+      - name: Run E2E scenarios (e2e/scenarios/reservation.feature)
+        run: npm run e2e
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
+
   auto-fix:
     name: Auto-heal failing tests
     needs: test
