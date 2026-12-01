@@ -1,9 +1,11 @@
 import axios, { type AxiosInstance } from 'axios';
 import type {
+  AuthUser,
   CreateReservationRequest,
   ErrorResponse,
   Reservation,
   Resource,
+  TokenResponse,
 } from '@shared/contract';
 
 /**
@@ -15,6 +17,28 @@ const http: AxiosInstance = axios.create({
   headers: { 'Content-Type': 'application/json' },
   timeout: 10_000,
 });
+
+/** The signed-in student's token, sent as `Authorization: Bearer` on every request. */
+let accessToken: string | null = null;
+/** The most recent sign-in request; a slower, older one must not overwrite its token. */
+let latestSignIn: string | null = null;
+
+http.interceptors.request.use((request) => {
+  if (accessToken) request.headers.set('Authorization', `Bearer ${accessToken}`);
+  return request;
+});
+
+/**
+ * POST /auth/dev-token — signs in as `userId` and keeps the token for later requests. This is
+ * the development login (no password); see docs/security-audit.md.
+ */
+export const signIn = async (userId: string): Promise<AuthUser> => {
+  latestSignIn = userId;
+  accessToken = null;
+  const { data } = await http.post<TokenResponse>('/auth/dev-token', { userId });
+  if (latestSignIn === userId) accessToken = data.token;
+  return data.user;
+};
 
 /** GET /resources — optionally filtered by resource type. */
 export const fetchResources = async (type?: string): Promise<Resource[]> => {
@@ -54,6 +78,9 @@ const MESSAGES_BY_CODE: Record<string, string> = {
   RESOURCE_NOT_FOUND: 'This resource no longer exists.',
   RESERVATION_NOT_FOUND: 'This reservation no longer exists.',
   INVALID_STATUS_TRANSITION: 'This reservation has already been cancelled.',
+  AUTH_REQUIRED: 'You are signed out. Switch student to sign in again.',
+  INVALID_TOKEN: 'Your session has expired. Switch student to sign in again.',
+  FORBIDDEN: 'You are not allowed to do that.',
 };
 
 const UNREACHABLE_STATUSES: ReadonlySet<number> = new Set([502, 503, 504]);

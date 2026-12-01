@@ -1,8 +1,12 @@
+import { AUTH_ROLES, type AuthRole, type DevTokenRequest } from '../types/auth';
 import type { CreateReservationRequest } from '../types/reservation';
 import { validationError } from './errors';
 
 /** RFC 3339 / ISO 8601 date-time, as required by OpenAPI `format: date-time`. */
-const ISO_DATE_TIME_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/i;
+// Matched in two simple, linear steps: optional fractional seconds (up to nanoseconds) are
+// removed first, then the rest must match the fixed-width pattern exactly.
+const FRACTIONAL_SECONDS = /^(.{19})\.\d{1,9}/;
+const ISO_DATE_TIME_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$/i;
 
 const CREATE_RESERVATION_FIELDS: readonly (keyof CreateReservationRequest)[] = [
   'resourceId',
@@ -23,8 +27,7 @@ const isNonEmptyString = (value: unknown): value is string =>
 const isObjectId = (value: unknown): value is string =>
   typeof value === 'string' && OBJECT_ID_PATTERN.test(value);
 
-const requireField = (body: Record<string, unknown>, field: string): string => {
-  const value = body[field];
+const requireField = (field: string, value: unknown): string => {
   if (!isNonEmptyString(value)) {
     throw validationError(`${field} is required and must be a non-empty string.`);
   }
@@ -46,7 +49,9 @@ const isRealDateAndTime = (value: string): boolean => {
 };
 
 export const isIsoDateTime = (value: string): boolean =>
-  ISO_DATE_TIME_PATTERN.test(value) && isRealDateAndTime(value) && !Number.isNaN(Date.parse(value));
+  ISO_DATE_TIME_PATTERN.test(value.replace(FRACTIONAL_SECONDS, '$1')) &&
+  isRealDateAndTime(value) &&
+  !Number.isNaN(Date.parse(value));
 
 /** Validates the optional `type` query parameter of GET /resources. */
 export const parseResourceTypeFilter = (value: unknown): string | undefined => {
@@ -103,10 +108,10 @@ export const parseCreateReservationRequest = (body: unknown): CreateReservationR
   }
 
   const request: CreateReservationRequest = {
-    resourceId: requireField(body, 'resourceId'),
-    userId: requireField(body, 'userId'),
-    startTime: requireField(body, 'startTime'),
-    endTime: requireField(body, 'endTime'),
+    resourceId: requireField('resourceId', body.resourceId),
+    userId: requireField('userId', body.userId),
+    startTime: requireField('startTime', body.startTime),
+    endTime: requireField('endTime', body.endTime),
   };
 
   if (!isObjectId(request.resourceId)) {
@@ -123,4 +128,29 @@ export const parseCreateReservationRequest = (body: unknown): CreateReservationR
   }
 
   return request;
+};
+
+const MAX_USER_ID_LENGTH = 64;
+const DEV_TOKEN_FIELDS: readonly string[] = ['userId', 'role'];
+
+const isAuthRole = (value: unknown): value is AuthRole =>
+  typeof value === 'string' && (AUTH_ROLES as readonly string[]).includes(value);
+
+/** Validates a POST /auth/dev-token body: `{ userId, role? }`, role defaulting to student. */
+export const parseDevTokenRequest = (body: unknown): DevTokenRequest => {
+  if (!isRecord(body)) {
+    throw validationError('Request body must be a JSON object.');
+  }
+  const unknownFields = Object.keys(body).filter((key) => !DEV_TOKEN_FIELDS.includes(key));
+  if (unknownFields.length > 0) {
+    throw validationError(`Unknown field(s): ${unknownFields.join(', ')}.`);
+  }
+  const userId = requireField('userId', body.userId);
+  if (userId.length > MAX_USER_ID_LENGTH) {
+    throw validationError(`userId must be at most ${MAX_USER_ID_LENGTH} characters.`);
+  }
+  if (body.role !== undefined && !isAuthRole(body.role)) {
+    throw validationError(`role must be one of: ${AUTH_ROLES.join(', ')}.`);
+  }
+  return { userId, role: body.role ?? 'student' };
 };

@@ -80,10 +80,8 @@ export const listActiveReservationsForUser = async (userId: string): Promise<Res
 };
 
 /** Statuses each update may move a reservation out of. CANCELLED is terminal. */
-const ALLOWED_PREVIOUS_STATUSES: Record<ReservationStatusUpdate, readonly ReservationStatus[]> = {
-  CONFIRMED: ['PENDING'],
-  CANCELLED: ['PENDING', 'CONFIRMED'],
-};
+const allowedPreviousStatuses = (status: ReservationStatusUpdate): readonly ReservationStatus[] =>
+  status === 'CONFIRMED' ? ['PENDING'] : ['PENDING', 'CONFIRMED'];
 
 /**
  * Moves a reservation to `status` in a single atomic update, so a concurrent change
@@ -93,7 +91,7 @@ const updateReservationStatus = async (
   id: string,
   status: ReservationStatusUpdate,
 ): Promise<Reservation> => {
-  const allowed = ALLOWED_PREVIOUS_STATUSES[status];
+  const allowed = allowedPreviousStatuses(status);
   const updated = await ReservationModel.findOneAndUpdate(
     { _id: id, status: { $in: allowed } },
     { $set: { status } },
@@ -120,3 +118,9 @@ export const cancelReservation = async (id: string): Promise<Reservation> =>
 /** Confirms a PENDING reservation. */
 export const confirmReservation = async (id: string): Promise<Reservation> =>
   updateReservationStatus(id, 'CONFIRMED');
+
+/** The userId that owns reservation `id`, or null if it doesn't exist (for authorization checks). */
+export const findReservationOwner = async (id: string): Promise<string | null> => {
+  const doc = await ReservationModel.findById(id, { userId: 1 }).lean().exec();
+  return doc === null ? null : doc.userId;
+};

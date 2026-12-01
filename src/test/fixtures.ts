@@ -1,4 +1,6 @@
 import { ResourceModel, type IResource } from '../models/Resource.model';
+import { issueToken } from '../services/auth.service';
+import type { AuthRole } from '../types/auth';
 import type { CreateReservationRequest, Resource } from '../types/reservation';
 
 /** Inserts a resource straight through the model (tests shouldn't depend on a seed script). */
@@ -46,3 +48,11 @@ export const seededRandom = (seed: number): (() => number) => {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 };
+
+/** `Authorization` header for a signed-in user (tokens are signed with the test JWT_SECRET). */
+export const authHeader = (
+  userId = 'user-456',
+  role: AuthRole = 'student',
+): { Authorization: string } => ({
+  Authorization: `Bearer ${issueToken({ userId, role }).token}`,
+});

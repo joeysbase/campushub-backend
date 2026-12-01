@@ -1,8 +1,10 @@
+import { randomBytes } from 'node:crypto';
 import { defineConfig, devices } from '@playwright/test';
 
 const API_PORT = 3100;
 const WEB_PORT = 5180;
 const isCI = Boolean(process.env.CI);
+const E2E_JWT_SECRET = process.env.E2E_JWT_SECRET ?? randomBytes(32).toString('hex');
 
 /**
  * E2E tests (e2e/) against the real React client and Express API. Both servers are started
@@ -36,7 +38,8 @@ export default defineConfig({
     {
       command: 'npm run e2e:api',
       url: `http://localhost:${API_PORT}/api/v1/health`,
-      env: { E2E_API_PORT: String(API_PORT) },
+      // A per-run random secret; the dev login issues the tokens the client signs in with.
+      env: { E2E_API_PORT: String(API_PORT), JWT_SECRET: E2E_JWT_SECRET, AUTH_DEV_LOGIN: 'true' },
       reuseExistingServer: false,
       timeout: 120_000,
     },

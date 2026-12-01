@@ -1,8 +1,15 @@
 import app from './app';
 import { config } from './config';
+import { getJwtSecret, isDevLoginEnabled } from './config/auth';
 import { connectDatabase, disconnectDatabase } from './config/database';
 
 const start = async (): Promise<void> => {
+  getJwtSecret(); // fail fast on a missing or weak JWT_SECRET
+  if (isDevLoginEnabled()) {
+    console.warn(
+      'AUTH_DEV_LOGIN=true: POST /api/v1/auth/dev-token issues tokens without a password.',
+    );
+  }
   await connectDatabase(config.mongodbUri);
 
   const server = app.listen(config.port, () => {

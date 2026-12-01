@@ -5,6 +5,10 @@ import mongoose from 'mongoose';
 import { ReservationModel } from '../models/Reservation.model';
 import { ResourceModel } from '../models/Resource.model';
 
+// Auth settings for the app under test (read lazily by src/config/auth.ts).
+process.env.JWT_SECRET = 'test-only-jwt-secret-0123456789abcdef';
+process.env.AUTH_DEV_LOGIN = 'true';
+
 /**
  * Runs before every test file (jest.config.ts `setupFilesAfterEnv`): each file
  * gets its own throwaway in-memory MongoDB, and every test starts with empty

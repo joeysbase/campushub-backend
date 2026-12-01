@@ -5,11 +5,7 @@ import {
   createReservation,
   listActiveReservationsForUser,
 } from '../services/reservation.service';
-import type {
-  Reservation,
-  ReservationIdParams,
-  UserReservationsParams,
-} from '../types/reservation';
+import type { Reservation } from '../types/reservation';
 import {
   parseCreateReservationRequest,
   parseReservationId,
@@ -28,7 +24,7 @@ export const postReservation = async (req: Request, res: Response<Reservation>):
 };
 
 export const getUserReservations = async (
-  req: Request<UserReservationsParams>,
+  req: Request,
   res: Response<Reservation[]>,
 ): Promise<void> => {
   const userId = parseUserId(req.params.userId);
@@ -37,7 +33,7 @@ export const getUserReservations = async (
 };
 
 export const patchCancelReservation = async (
-  req: Request<ReservationIdParams>,
+  req: Request,
   res: Response<Reservation>,
 ): Promise<void> => {
   const id = parseReservationId(req.params.id);
@@ -46,7 +42,7 @@ export const patchCancelReservation = async (
 };
 
 export const patchConfirmReservation = async (
-  req: Request<ReservationIdParams>,
+  req: Request,
   res: Response<Reservation>,
 ): Promise<void> => {
   const id = parseReservationId(req.params.id);

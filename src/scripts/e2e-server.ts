@@ -1,5 +1,6 @@
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import app from '../app';
+import { getJwtSecret } from '../config/auth';
 import { connectDatabase, disconnectDatabase } from '../config/database';
 import { resetDatabase, SEED_RESOURCES } from './seedData';
 
@@ -11,6 +12,7 @@ import { resetDatabase, SEED_RESOURCES } from './seedData';
 const port = Number(process.env.E2E_API_PORT ?? 3100);
 
 const start = async (): Promise<void> => {
+  getJwtSecret(); // fail fast on a missing or weak JWT_SECRET
   const mongod = await MongoMemoryServer.create();
   await connectDatabase(mongod.getUri());
   await resetDatabase();

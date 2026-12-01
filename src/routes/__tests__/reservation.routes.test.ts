@@ -4,7 +4,7 @@ import request from 'supertest';
 import app from '../../app';
 import { ReservationModel } from '../../models/Reservation.model';
 import { ResourceModel } from '../../models/Resource.model';
-import { createTestResource, reservationRequest } from '../../test/fixtures';
+import { authHeader, createTestResource, reservationRequest } from '../../test/fixtures';
 import type { Reservation, Resource } from '../../types/reservation';
 
 /*
@@ -14,7 +14,17 @@ import type { Reservation, Resource } from '../../types/reservation';
 
 const api = request(app);
 
-const postReservation = (body: unknown) => api.post('/api/v1/reservations').send(body as object);
+/** POSTs as the student named in the body (or user-456), as the real client would. */
+const postReservation = (body: unknown) => {
+  const userId =
+    typeof body === 'object' && body !== null && 'userId' in body && typeof body.userId === 'string'
+      ? body.userId
+      : 'user-456';
+  return api
+    .post('/api/v1/reservations')
+    .set(authHeader(userId))
+    .send(body as object);
+};
 
 describe('POST /api/v1/reservations', () => {
   let resource: Resource;
@@ -101,7 +111,11 @@ describe('POST /api/v1/reservations', () => {
       ['a string body', () => 'hello', 'Request body must be a JSON object.'],
       ['an empty object', () => ({}), 'resourceId is required and must be a non-empty string.'],
       ['an unknown extra field', withField('notes', 'x'), 'Unknown field(s): notes.'],
-      ['a prototype-polluting field', withField('__proto__', { admin: true }), 'Unknown field'],
+      [
+        'a prototype-polluting field',
+        withField('__proto__', { admin: true }),
+        'forbidden key: "__proto__"',
+      ],
       ...(['resourceId', 'userId', 'startTime', 'endTime'] as const).flatMap(
         (field) =>
           [
@@ -298,28 +312,34 @@ describe('GET /api/v1/reservations/user/:userId', () => {
         endTime: '2026-12-01T13:00:00Z',
       }),
     ).expect(201);
-    await api.patch(`/api/v1/reservations/${cancelled.body.id}/cancel`).expect(200);
+    await api
+      .patch(`/api/v1/reservations/${cancelled.body.id}/cancel`)
+      .set(authHeader())
+      .expect(200);
 
-    const res = await api.get('/api/v1/reservations/user/user-456').expect(200);
+    const res = await api.get('/api/v1/reservations/user/user-456').set(authHeader()).expect(200);
 
     expect((res.body as Reservation[]).map((r) => r.id)).toEqual([kept.body.id]);
   });
 
   it('returns 200 [] for an unknown user', async () => {
-    await api.get('/api/v1/reservations/user/nobody').expect(200, []);
+    await api.get('/api/v1/reservations/user/nobody').set(authHeader('nobody')).expect(200, []);
   });
 
   it('decodes URL-encoded user ids', async () => {
     const resource = await createTestResource();
     await postReservation(reservationRequest(resource.id, { userId: 'jane doe' })).expect(201);
 
-    const res = await api.get('/api/v1/reservations/user/jane%20doe').expect(200);
+    const res = await api
+      .get('/api/v1/reservations/user/jane%20doe')
+      .set(authHeader('jane doe'))
+      .expect(200);
 
     expect(res.body).toHaveLength(1);
   });
 
   it('returns 400 for a blank userId', async () => {
-    const res = await api.get('/api/v1/reservations/user/%20');
+    const res = await api.get('/api/v1/reservations/user/%20').set(authHeader());
 
     expect(res.status).toBe(400);
     expect(res.body.message).toBe('userId must be a non-empty string.');
@@ -335,8 +355,11 @@ describe('PATCH /api/v1/reservations/:id/cancel and /confirm', () => {
     reservationId = res.body.id;
   });
 
+  // The owner (user-456) cancels; only staff may confirm.
   const patch = (action: 'cancel' | 'confirm', id = reservationId) =>
-    api.patch(`/api/v1/reservations/${id}/${action}`);
+    api
+      .patch(`/api/v1/reservations/${id}/${action}`)
+      .set(action === 'confirm' ? authHeader('staff-1', 'staff') : authHeader());
 
   it('confirms, then cancels, returning the updated reservation each time', async () => {
     expect((await patch('confirm').expect(200)).body.status).toBe('CONFIRMED');

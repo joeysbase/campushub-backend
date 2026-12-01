@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { expect, type APIRequestContext, type Page, type TestInfo } from '@playwright/test';
 
 /**
@@ -28,12 +29,29 @@ export const tomorrowAt = (time12h: string): TimeSlot => {
   return { input, iso: `${input}:00.000Z` };
 };
 
-/** A student ID unique to this test and browser, so scenarios never see each other's bookings. */
-export const studentIdFor = (testInfo: TestInfo, suffix = 'student'): string =>
-  `e2e-${testInfo.project.name}-${testInfo.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${suffix}`.slice(
-    0,
-    80,
-  );
+/**
+ * A student ID unique to this test and browser, so scenarios never see each other's bookings.
+ * Short (the API caps user IDs at 64 characters) and collision-proof: a hash of the full title.
+ */
+export const studentIdFor = (testInfo: TestInfo, suffix = 'student'): string => {
+  const slug = testInfo.title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .slice(0, 16);
+  const hash = createHash('sha256').update(testInfo.title).digest('hex').slice(0, 8);
+  return `e2e-${testInfo.project.name}-${slug}-${hash}-${suffix}`;
+};
+
+/** `Authorization` header for `userId`, via the API's development login. */
+const authFor = async (
+  request: APIRequestContext,
+  userId: string,
+): Promise<{ Authorization: string }> => {
+  const response = await request.post('/api/v1/auth/dev-token', { data: { userId } });
+  expect(response.status(), await response.text()).toBe(201);
+  const { token } = (await response.json()) as { token: string };
+  return { Authorization: `Bearer ${token}` };
+};
 
 export const resourceIdByName = async (
   request: APIRequestContext,
@@ -52,6 +70,7 @@ export const reserveViaApi = async (
   booking: { resourceName: string; userId: string; start: TimeSlot; end: TimeSlot },
 ): Promise<void> => {
   const response = await request.post('/api/v1/reservations', {
+    headers: await authFor(request, booking.userId),
     data: {
       resourceId: await resourceIdByName(request, booking.resourceName),
       userId: booking.userId,
@@ -66,7 +85,9 @@ export const activeReservationsOf = async (
   request: APIRequestContext,
   userId: string,
 ): Promise<{ id: string; startTime: string; endTime: string }[]> => {
-  const response = await request.get(`/api/v1/reservations/user/${encodeURIComponent(userId)}`);
+  const response = await request.get(`/api/v1/reservations/user/${encodeURIComponent(userId)}`, {
+    headers: await authFor(request, userId),
+  });
   expect(response.ok()).toBe(true);
   return (await response.json()) as { id: string; startTime: string; endTime: string }[];
 };
@@ -77,8 +98,9 @@ export const cancelAllBookings = async (
   userIds: string[],
 ): Promise<void> => {
   for (const userId of userIds) {
+    const headers = await authFor(request, userId);
     for (const { id } of await activeReservationsOf(request, userId)) {
-      await request.patch(`/api/v1/reservations/${id}/cancel`);
+      await request.patch(`/api/v1/reservations/${id}/cancel`, { headers });
     }
   }
 };
@@ -90,6 +112,8 @@ export const openAsStudent = async (page: Page, userId: string): Promise<void> =
   await page.getByLabel('Student ID').fill(userId);
   await page.getByRole('button', { name: 'Switch' }).click();
   await expect(page.getByRole('button', { name: 'Switch' })).toBeDisabled();
+  // Switching signs in; "My Bookings" appears once the session is ready.
+  await expect(page.getByRole('region', { name: 'My Bookings' })).toBeVisible();
 };
 
 /** Counts POST /api/v1/reservations requests the page sends from now on. */

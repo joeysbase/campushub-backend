@@ -45,3 +45,26 @@ export interface ErrorResponse {
   code: string;
   message: string;
 }
+
+export const AUTH_ROLES = ['student', 'staff'] as const;
+export type AuthRole = (typeof AUTH_ROLES)[number];
+
+/** The caller, as proven by a verified JWT: `sub` is the student/staff ID, `role` their role. */
+export interface AuthUser {
+  userId: string;
+  role: AuthRole;
+}
+
+/** Request body of POST /auth/dev-token (development and E2E only). */
+export interface DevTokenRequest {
+  userId: string;
+  role: AuthRole;
+}
+
+/** Response of POST /auth/dev-token. */
+export interface TokenResponse {
+  token: string;
+  tokenType: 'Bearer';
+  expiresIn: number;
+  user: AuthUser;
+}

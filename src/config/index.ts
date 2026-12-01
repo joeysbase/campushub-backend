@@ -1,21 +1,18 @@
-import { existsSync } from 'node:fs';
-import path from 'node:path';
-
 export interface AppConfig {
   nodeEnv: string;
   port: number;
   mongodbUri: string;
 }
 
-const ENV_FILE = path.resolve(process.cwd(), '.env');
-
-// Load .env with Node's built-in loader (no dotenv dependency). Real environment variables win.
-if (existsSync(ENV_FILE)) {
-  process.loadEnvFile(ENV_FILE);
+// Load .env (relative to the working directory) with Node's built-in loader; no dotenv
+// dependency. Real environment variables win. A missing .env is fine.
+try {
+  process.loadEnvFile('.env');
+} catch (err: unknown) {
+  if (!(err instanceof Error && 'code' in err && err.code === 'ENOENT')) throw err;
 }
 
-const requireEnv = (name: string): string => {
-  const value = process.env[name];
+const requireEnv = (name: string, value: string | undefined): string => {
   if (value === undefined || value.trim() === '') {
     throw new Error(`Missing required environment variable ${name}. See .env-example.`);
   }
@@ -36,5 +33,5 @@ const parsePort = (value: string | undefined): number => {
 export const config: AppConfig = {
   nodeEnv: process.env.NODE_ENV ?? 'development',
   port: parsePort(process.env.PORT),
-  mongodbUri: requireEnv('MONGODB_URI'),
+  mongodbUri: requireEnv('MONGODB_URI', process.env.MONGODB_URI),
 };

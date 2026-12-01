@@ -1,21 +1,25 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { BookingForm } from './components/BookingForm';
+import { ErrorBanner } from './components/ErrorBanner';
 import { ResourceList } from './components/ResourceList';
-import { UserReservations } from './components/UserReservations';
+import { StudentPanel } from './components/StudentPanel';
 import { useResources } from './hooks/useResources';
-import { useUserReservations } from './hooks/useReservations';
+import { useSession } from './hooks/useSession';
 import type { Resource } from '@shared/contract';
 import shared from './styles/shared.module.css';
 import styles from './App.module.css';
 
-/** There is no auth yet, so the "current student" is just an id typed into the header. */
+/**
+ * The student ID typed into the header. Switching signs in through the development login
+ * (POST /auth/dev-token), which issues the JWT the reservation routes require.
+ */
 const DEFAULT_USER_ID = 'user-456';
 
 const App = () => {
   const [userId, setUserId] = useState<string>(DEFAULT_USER_ID);
   const [userIdDraft, setUserIdDraft] = useState<string>(DEFAULT_USER_ID);
   const [selectedResource, setSelectedResource] = useState<Resource | null>(null);
-  const reservations = useUserReservations(userId);
+  const session = useSession(userId);
+  const signedIn = !session.isLoading && session.data?.userId === userId;
 
   // Unfiltered list, used only to show resource names in "My Bookings".
   const { data: allResources } = useResources();
@@ -58,13 +62,18 @@ const App = () => {
           onSelect={setSelectedResource}
         />
         <aside className={styles.sidebar}>
-          <BookingForm
-            key={selectedResource?.id ?? 'none'}
-            resource={selectedResource}
-            userId={userId}
-            onBooked={reservations.reload}
-          />
-          <UserReservations reservations={reservations} resourceNames={resourceNames} />
+          {signedIn ? (
+            <StudentPanel
+              key={userId}
+              userId={userId}
+              selectedResource={selectedResource}
+              resourceNames={resourceNames}
+            />
+          ) : session.error ? (
+            <ErrorBanner message={session.error} onRetry={session.reload} />
+          ) : (
+            <p role="status">Signing in as {userId}…</p>
+          )}
         </aside>
       </main>
     </div>

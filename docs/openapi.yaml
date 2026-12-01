@@ -9,13 +9,16 @@ info:
 servers:
   - url: http://localhost:3000/api/v1
     description: Local Development Server
-# Authentication is out of scope for this lab; all endpoints are public.
+# Browsing resources is public. Reservation endpoints require a bearer JWT (see bearerAuth):
+# students may act only on their own reservations; staff may act on any, and only staff confirm.
 security: []
 tags:
   - name: Resources
     description: Bookable campus resources (rooms, equipment, labs).
   - name: Reservations
     description: Time-slotted reservations of campus resources.
+  - name: Auth
+    description: Development sign-in (enabled only when AUTH_DEV_LOGIN=true).
 
 paths:
   /resources:
@@ -61,6 +64,8 @@ paths:
     post:
       tags: [Reservations]
       operationId: createReservation
+      security:
+        - bearerAuth: []
       summary: Create a new reservation
       description: >-
         Creates a reservation for a resource over a time block. New reservations
@@ -81,6 +86,10 @@ paths:
                 $ref: '#/components/schemas/Reservation'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -94,6 +103,10 @@ paths:
               example:
                 code: DOUBLE_BOOKING
                 message: Resource is already reserved for this time slot.
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '500':
           $ref: '#/components/responses/InternalServerError'
 
@@ -101,6 +114,8 @@ paths:
     get:
       tags: [Reservations]
       operationId: listUserReservations
+      security:
+        - bearerAuth: []
       summary: Fetch active reservations for a student
       description: Returns all active (PENDING or CONFIRMED) reservations belonging to the given user.
       parameters:
@@ -123,6 +138,10 @@ paths:
                   $ref: '#/components/schemas/Reservation'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
 
@@ -130,6 +149,8 @@ paths:
     patch:
       tags: [Reservations]
       operationId: cancelReservation
+      security:
+        - bearerAuth: []
       summary: Cancel a reservation
       description: >-
         Moves a PENDING or CONFIRMED reservation to CANCELLED. The time slot is freed
@@ -142,6 +163,10 @@ paths:
           $ref: '#/components/responses/ReservationUpdated'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/ReservationNotFound'
         '409':
@@ -153,6 +178,8 @@ paths:
     patch:
       tags: [Reservations]
       operationId: confirmReservation
+      security:
+        - bearerAuth: []
       summary: Confirm a reservation
       description: Moves a PENDING reservation to CONFIRMED. Any other current status returns 409.
       parameters:
@@ -162,6 +189,10 @@ paths:
           $ref: '#/components/responses/ReservationUpdated'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/ReservationNotFound'
         '409':
@@ -169,7 +200,50 @@ paths:
         '500':
           $ref: '#/components/responses/InternalServerError'
 
+  /auth/dev-token:
+    post:
+      tags: [Auth]
+      operationId: createDevToken
+      summary: Sign in as any user (development only)
+      description: >-
+        Issues a one-hour HS256 JWT for the given user ID without a password, so the client and
+        E2E tests can sign in while there is no identity provider. Exists only when the server runs
+        with AUTH_DEV_LOGIN=true; otherwise it returns 404 like an unknown route. Never enable it
+        in production.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DevTokenRequest'
+      responses:
+        '201':
+          description: A signed access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          description: Development sign-in is disabled.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                code: ROUTE_NOT_FOUND
+                message: Cannot POST /api/v1/auth/dev-token
+
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        HS256 JWT issued by POST /auth/dev-token: `sub` is the user ID, `role` is student or staff,
+        issuer `campushub`, audience `campushub-api`, expires after one hour.
   parameters:
     ReservationId:
       name: id
@@ -270,6 +344,49 @@ components:
           format: date-time
           example: '2026-10-01T11:00:00Z'
 
+    AuthRole:
+      type: string
+      enum: [student, staff]
+
+    DevTokenRequest:
+      type: object
+      additionalProperties: false
+      required: [userId]
+      properties:
+        userId:
+          type: string
+          minLength: 1
+          maxLength: 64
+          example: user-456
+        role:
+          $ref: '#/components/schemas/AuthRole'
+
+    TokenResponse:
+      type: object
+      additionalProperties: false
+      required: [token, tokenType, expiresIn, user]
+      properties:
+        token:
+          type: string
+          description: 'The JWT to send as `Authorization: Bearer <token>`.'
+        tokenType:
+          type: string
+          enum: [Bearer]
+        expiresIn:
+          type: integer
+          description: Seconds until the token expires.
+          example: 3600
+        user:
+          type: object
+          additionalProperties: false
+          required: [userId, role]
+          properties:
+            userId:
+              type: string
+              example: user-456
+            role:
+              $ref: '#/components/schemas/AuthRole'
+
     ErrorResponse:
       type: object
       additionalProperties: false
@@ -327,6 +444,49 @@ components:
           example:
             code: INVALID_STATUS_TRANSITION
             message: Cannot change reservation status from CANCELLED to CANCELLED.
+    Unauthorized:
+      description: Missing, malformed, invalid, or expired access token.
+      headers:
+        WWW-Authenticate:
+          description: Always `Bearer`.
+          schema:
+            type: string
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: AUTH_REQUIRED
+            message: 'Sign in first: send an access token as "Authorization: Bearer <token>".'
+    Forbidden:
+      description: >-
+        The caller may not act on this resource: a student acting on another user's reservation,
+        or a non-staff user confirming.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: FORBIDDEN
+            message: You can only change your own reservations.
+    PayloadTooLarge:
+      description: The request body exceeds 10 KB.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: PAYLOAD_TOO_LARGE
+            message: Request body is too large.
+    UnsupportedMediaType:
+      description: Unsupported body charset or content encoding.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: UNSUPPORTED_MEDIA_TYPE
+            message: Unsupported charset.
     InternalServerError:
       description: Unexpected server error.
       content:
