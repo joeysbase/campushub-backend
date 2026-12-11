@@ -1,0 +1,16 @@
+# Keep secrets, dependencies, build output, and test artifacts out of the build context.
+.env
+.env.*
+!.env-example
+.git
+.github
+.claude
+**/node_modules
+dist
+client/dist
+coverage
+test-results
+playwright-report
+blob-report
+*.log
+.DS_Store

@@ -2,6 +2,7 @@ import app from './app';
 import { config } from './config';
 import { getJwtSecret, isDevLoginEnabled } from './config/auth';
 import { connectDatabase, disconnectDatabase } from './config/database';
+import { seedIfEmpty } from './scripts/seedData';
 
 const start = async (): Promise<void> => {
   getJwtSecret(); // fail fast on a missing or weak JWT_SECRET
@@ -11,6 +12,13 @@ const start = async (): Promise<void> => {
     );
   }
   await connectDatabase(config.mongodbUri);
+  if (process.env.SEED_IF_EMPTY === 'true') {
+    const inserted = await seedIfEmpty();
+    if (inserted > 0) console.log(`Seeded ${inserted} resources into an empty database.`);
+  }
+  if (process.env.CLIENT_DIST_DIR) {
+    console.log(`Serving the client from ${process.env.CLIENT_DIST_DIR}`);
+  }
 
   const server = app.listen(config.port, () => {
     console.log(`CampusHub backend listening on port ${config.port}`);

@@ -5,6 +5,12 @@ const API_PORT = 3100;
 const WEB_PORT = 5180;
 const isCI = Boolean(process.env.CI);
 const E2E_JWT_SECRET = process.env.E2E_JWT_SECRET ?? randomBytes(32).toString('hex');
+/**
+ * Set E2E_BASE_URL to run the suite against an already-running deployment (the Docker image,
+ * or production) instead of starting local servers. It needs the seeded resources and
+ * AUTH_DEV_LOGIN=true there.
+ */
+const externalBaseUrl = process.env.E2E_BASE_URL;
 
 /**
  * E2E tests (e2e/) against the real React client and Express API. Both servers are started
@@ -22,7 +28,7 @@ export default defineConfig({
     ? [['github'], ['html', { open: 'never' }]]
     : [['list'], ['html', { open: 'never' }]],
   use: {
-    baseURL: `http://localhost:${WEB_PORT}`,
+    baseURL: externalBaseUrl ?? `http://localhost:${WEB_PORT}`,
     // Fixed timezone and locale, so "tomorrow at 10:00 AM" means the same instant everywhere.
     timezoneId: 'UTC',
     locale: 'en-US',
@@ -34,22 +40,28 @@ export default defineConfig({
     { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
     { name: 'webkit', use: { ...devices['Desktop Safari'] } },
   ],
-  webServer: [
-    {
-      command: 'npm run e2e:api',
-      url: `http://localhost:${API_PORT}/api/v1/health`,
-      // A per-run random secret; the dev login issues the tokens the client signs in with.
-      env: { E2E_API_PORT: String(API_PORT), JWT_SECRET: E2E_JWT_SECRET, AUTH_DEV_LOGIN: 'true' },
-      reuseExistingServer: false,
-      timeout: 120_000,
-    },
-    {
-      command: `npm run dev -- --port ${WEB_PORT} --strictPort`,
-      cwd: 'client',
-      url: `http://localhost:${WEB_PORT}`,
-      env: { API_PROXY_TARGET: `http://localhost:${API_PORT}` },
-      reuseExistingServer: false,
-      timeout: 120_000,
-    },
-  ],
+  webServer: externalBaseUrl
+    ? []
+    : [
+        {
+          command: 'npm run e2e:api',
+          url: `http://localhost:${API_PORT}/api/v1/health`,
+          // A per-run random secret; the dev login issues the tokens the client signs in with.
+          env: {
+            E2E_API_PORT: String(API_PORT),
+            JWT_SECRET: E2E_JWT_SECRET,
+            AUTH_DEV_LOGIN: 'true',
+          },
+          reuseExistingServer: false,
+          timeout: 120_000,
+        },
+        {
+          command: `npm run dev -- --port ${WEB_PORT} --strictPort`,
+          cwd: 'client',
+          url: `http://localhost:${WEB_PORT}`,
+          env: { API_PROXY_TARGET: `http://localhost:${API_PORT}` },
+          reuseExistingServer: false,
+          timeout: 120_000,
+        },
+      ],
 });

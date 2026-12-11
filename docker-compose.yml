@@ -1,4 +1,7 @@
-# Local MongoDB for development: `docker compose up -d`
+# Local stack.
+#   Full app (production image):  docker compose up --build   -> http://localhost:8080
+#   Database only, for `npm run dev`:  docker compose up -d mongodb
+# Needs JWT_SECRET in .env (see .env-example); Compose reads .env for the ${...} values below.
 services:
   mongodb:
     image: mongo:8
@@ -7,6 +10,25 @@ services:
       - '27017:27017'
     volumes:
       - campushub-mongo-data:/data/db
+    healthcheck:
+      test: ['CMD', 'mongosh', '--quiet', '--eval', "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    container_name: campushub-app
+    ports:
+      - '8080:3000'
+    environment:
+      MONGODB_URI: mongodb://mongodb:27017/campushub
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env (see .env-example)}
+      AUTH_DEV_LOGIN: ${AUTH_DEV_LOGIN:-true}
+      SEED_IF_EMPTY: 'true'
+    depends_on:
+      mongodb:
+        condition: service_healthy
 
 volumes:
   campushub-mongo-data:

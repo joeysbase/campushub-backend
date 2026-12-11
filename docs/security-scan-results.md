@@ -16,6 +16,24 @@ start of Lab 10 (commit `5bef779`); "after" is the state after remediation. Raw 
 **Zero high or critical findings remain.** CI enforces this on every push and PR (`Security scan`
 job in `.github/workflows/ci.yml`).
 
+## Addendum, 2026-12-10 (Lab 12): new critical advisories
+
+During the Lab 12 pre-release audit, `npm audit --audit-level=high` **failed again**. Three
+critical advisories for the MongoDB Node.js driver below 7.9.0 had been published after Lab 10:
+- SRV validation can redirect database traffic ([GHSA-qmhq-mh7j-xr7c](https://github.com/advisories/GHSA-qmhq-mh7j-xr7c));
+- a timeout can expose other users' replies ([GHSA-77w5-j825-v4qm](https://github.com/advisories/GHSA-77w5-j825-v4qm));
+- an OIDC `ENVIRONMENT` confusion ([GHSA-c5cf-gf4q-92vj](https://github.com/advisories/GHSA-c5cf-gf4q-92vj)).
+
+| | |
+| --- | --- |
+| Production (Mongoose) | Already on the patched driver 7.9.1. `npm audit --omit=dev`: 0 vulnerabilities. |
+| Dev tooling | `mongodb-memory-server` 11.3.0 bundled driver 7.5.0. No patched 11.x release exists. |
+| Fix | `mongodb-memory-server` → **12.0.0** (major). Its breaking changes (removed MongoDB 4.2 and pre-4.4 support) don't affect this project. Both driver copies now resolve to 7.9.1. |
+| Verified | Gate passes (0 critical, 0 high; 18 moderate in Jest's toolchain, unchanged). 180/180 Jest and 18/18 E2E tests pass on the new default MongoDB 8.3.16 test binary. |
+
+This is the reason the scan runs in CI on every push: a dependency set that was clean on
+2026-11-30 had a critical finding 10 days later.
+
 ## Dependency findings and what was done
 
 | Package | Severity | Advisory | Runtime? | Fix |

@@ -45,3 +45,15 @@ export const resetDatabase = async (): Promise<void> => {
   await ResourceModel.insertMany(SEED_RESOURCES);
   await Promise.all([ResourceModel.syncIndexes(), ReservationModel.syncIndexes()]);
 };
+
+/**
+ * Inserts the seed resources only if there are none, and never deletes anything. Used on
+ * startup in production (SEED_IF_EMPTY=true), where hosts like Render's free tier offer no
+ * shell to run `npm run seed`. Returns how many resources were inserted.
+ */
+export const seedIfEmpty = async (): Promise<number> => {
+  if ((await ResourceModel.estimatedDocumentCount().exec()) > 0) return 0;
+  await ResourceModel.insertMany(SEED_RESOURCES);
+  await Promise.all([ResourceModel.syncIndexes(), ReservationModel.syncIndexes()]);
+  return SEED_RESOURCES.length;
+};

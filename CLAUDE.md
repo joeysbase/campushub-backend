@@ -13,6 +13,8 @@ client/src/    # Frontend (React, Vite, axios, CSS Modules)
 docs/          # openapi.yaml is the authoritative API contract
 ```
 
+Production is one Docker image (`Dockerfile`) in which Express serves both the API and the built client. It deploys to Render (`render.yaml`) with MongoDB Atlas. `README.md` is the onboarding guide.
+
 Agents should skip the paths in `.ignore` (dependencies, lockfiles, build output, logs, historical `docs/lab*-*.md` write-ups). Only read those when the user asks.
 
 ## 1. Dependencies
@@ -24,7 +26,7 @@ Agents should skip the paths in `.ignore` (dependencies, lockfiles, build output
 
 ## 2. Backend Architecture (`src/`)
 
-`app.ts` builds the Express app (no DB connection, no `listen`), so tests can import it. `server.ts` connects to MongoDB and listens.
+`app.ts` builds the Express app (`createApp`; no DB connection, no `listen`), so tests can import it. Given `clientDir` (`CLIENT_DIST_DIR`), it also serves the built client and answers non-`/api` GETs with the app shell. `server.ts` connects to MongoDB and listens.
 
 Each file belongs to exactly one layer and does only that layer's job:
 
@@ -32,7 +34,7 @@ Each file belongs to exactly one layer and does only that layer's job:
 - **`controllers/`:** parse and validate the request (`utils/validation.ts`), call a service, and set the status code and JSON. **Never touch models or the DB.**
 - **`services/`:** all business logic. The only layer that calls models. Framework-agnostic: no Express types, no HTTP status codes. Throw `AppError`s from `utils/errors.ts` (`validationError`, `unauthorizedError`, `forbiddenError`, `notFoundError`, `conflictError`).
 - **`models/`:** Mongoose schemas and their document interfaces only.
-- **`middleware/`:** cross-cutting request checks. `sanitize.ts` rejects operator and prototype keys, `auth.ts` handles authentication and authorization, and `errorHandler.ts` is the only place that maps errors to HTTP responses (`AppError` kind to 400/401/403/404/409, body-parser errors to 400/413/415, anything else to a generic 500). Middleware may call services, never models.
+- **`middleware/`:** cross-cutting request checks. `securityHeaders.ts` sets the CSP and browser protections, `sanitize.ts` rejects operator and prototype keys, `auth.ts` handles authentication and authorization, and `errorHandler.ts` is the only place that maps errors to HTTP responses (`AppError` kind to 400/401/403/404/409, body-parser errors to 400/413/415, anything else to a generic 500). Middleware may call services, never models.
 
 If a task seems to need logic outside its layer, restructure to keep the boundary.
 
@@ -58,7 +60,7 @@ If a task seems to need logic outside its layer, restructure to keep the boundar
 - Test business rules against the in-memory DB, not mocked models: the overlap rule *is* a query. Mock only to force failures (e.g. a 500).
 - Cover the failure paths, not just the happy path: every 400/404/409 code, boundary times (touching vs 1 ms overlap), and concurrency.
 - A known bug is recorded as `test.failing` with a comment, never deleted or skipped. When a fix lands, it turns red; switch it back to `test`.
-- `npm run test:coverage` enforces ≥80% statements and branches for `src/services/` and `src/controllers/`.
+- `npm test` runs everything: Jest (`npm run test:unit`), then Playwright (`npm run e2e`). `npm run test:coverage` enforces ≥80% statements and branches for `src/services/` and `src/controllers/`.
 
 - **E2E (`e2e/`, Playwright):** `e2e/scenarios/reservation.feature` holds the Gherkin acceptance criteria, and `e2e/reservation.spec.ts` implements them: one test per scenario with the same name, one `test.step` per Gherkin line. `npm run e2e` starts the API on an in-memory DB (`src/scripts/e2e-server.ts`, port 3100) and the client (port 5180) itself, and runs chromium, firefox and webkit.
 - E2E locators are user-facing only (`getByRole`, `getByLabel`, `getByText`). If an element can't be found that way, fix its accessible name in the UI; never fall back to CSS or XPath.
@@ -74,15 +76,16 @@ If a task seems to need logic outside its layer, restructure to keep the boundar
 
 ## 7. CI (`.github/workflows/ci.yml`)
 
-- Every push to `main` and every PR into `main` runs `npm ci`, `npm run lint`, and `npm test`, plus the Playwright E2E suite and the `npm audit` security scan in separate jobs.
+- Every push to `main` and every PR into `main` runs `npm ci`, `npm run lint`, and `npm run test:unit`, plus separate jobs for the Playwright E2E suite, a Docker image build and smoke test, and the `npm audit` security scan. Render redeploys `main` after each push.
 - If the Jest step fails, the `auto-fix` job runs Claude Code (`anthropics/claude-code-action`, auth from the `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY` repo secret) on the failure log. Claude may edit but not commit, and the job rejects any change outside existing non-test files under `src/`. It re-runs lint and tests, and only if both pass opens a `fix/auto-heal-<run id>` PR into the failing branch.
 - Auto-heal PRs are proposals. A human reviews the diff (root cause, no test changes) and fills in the PR's Audit Log before merging. Never merge one unreviewed.
 
 ## 8. Verify Before Finishing
 
-- Backend: `npx tsc --noEmit` (includes tests and `e2e/`), `npm run lint`, `npm test`, and `npm run build`. UI or API behavior changes: also `npm run e2e`.
+- Backend: `npx tsc --noEmit` (includes tests and `e2e/`), `npm run lint`, `npm test` (Jest + E2E), and `npm run build`.
+- `Dockerfile`, dependency, or serving changes: `docker compose up --build --wait` must come up healthy, and `E2E_BASE_URL=http://localhost:8080 npm run e2e` must pass against it.
 - Client (in `client/`): `npx tsc -b`, `npm run lint`, and `npm run build`, all with no warnings.
-- Behavior changes: test with `docker compose up -d`, `npm run seed`, `npm run dev` (needs `JWT_SECRET` in `.env`; see `.env-example`), including the 400/401/403/404/409 paths.
+- Behavior changes: test with `docker compose up -d mongodb`, `npm run seed`, `npm run dev` (needs `JWT_SECRET` in `.env`; see `.env-example`), including the 400/401/403/404/409 paths.
 
 ## 9. Commits
 
