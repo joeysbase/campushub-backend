@@ -50,13 +50,15 @@ jobs:
   docker:
     name: Docker image
     runs-on: ubuntu-latest
+    # Job-level, so every `docker compose` command (including the logs step) can resolve
+    # the compose file's required ${JWT_SECRET}. A throwaway value: this stack is never exposed.
+    env:
+      JWT_SECRET: ci-only-jwt-secret-for-the-docker-smoke-test
     steps:
       - uses: actions/checkout@v7
 
       # Builds the production image (the one Render deploys) and smoke-tests it with MongoDB.
       - name: Build and start the stack
-        env:
-          JWT_SECRET: ci-only-jwt-secret-for-the-docker-smoke-test
         run: docker compose up --build --detach --wait
 
       - name: Smoke test the running container
