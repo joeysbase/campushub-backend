@@ -144,35 +144,33 @@ feature.
 
 ## 4. Agentic SDLC reflection (300 words)
 
-> **Draft for the author to revise.** It was written from the project's evidence and the author's
-> Homework 1 reflection. It should be rewritten in the author's own voice before submission.
-
-At the start of the semester I thought my job was to describe features clearly enough that the
-agent could type them. By the end, I wrote almost no syntax, but I was making more decisions than
-ever. They were just different decisions.
+When this project started, I thought my job was to describe features clearly enough for the
+agent to type them. By Lab 12 I was writing almost no syntax myself, yet I was making more
+decisions than ever. They were simply different decisions.
 
 The first shift was from writing code to writing *rules*. My Lab 1 `CLAUDE.md` described clean
-architecture, but it didn't stop the agent from putting HTTP status codes in the service layer or
-wrapping every controller in a function Express no longer needed. I learned to turn each failure
-into a rule, and in Lab 6 I learned the opposite lesson: cutting stale and duplicated rules made
-the agent better, not worse.
+architecture, but it didn't stop the agent from putting HTTP status codes in the service layer
+or wrapping every controller in a helper Express 5 no longer needs. I learned to turn each
+failure into a specific rule. Lab 6 taught me the opposite lesson: deleting stale and duplicated
+rules made the agent better, not worse. A context file is code, and it needs refactoring too.
 
 The second shift was from trusting output to *verifying* it. Homework 1 showed me that "I
-reviewed it" had quietly become "I understand it." The cure was adversarial verification. Tests
-against a real database found that February 30 booked March 2, and that five simultaneous
-requests could double-book a room. Planted bugs proved the tests could fail. Even the auto-heal
-pipeline needed an auditor: its green, correct patch came with a confession that it never read
-the failure log.
+reviewed it" had quietly turned into "I understand it." The cure was adversarial verification.
+Tests against a real in-memory database revealed that February 30 booked March 2, and that five
+simultaneous requests could double-book a room. Planted bugs proved the tests could actually
+fail. Even the auto-heal pipeline needed an auditor: its green, correct patch admitted it had
+never read the failure log.
 
-The third shift was owning the decisions the agent shouldn't make alone: whether to fix a race
-condition in a testing lab, whether to keep an imperfect auto-generated PR, and whether a demo
-login is acceptable in production. The agent was fastest at implementing; I was responsible for
+The third shift was owning the decisions an agent shouldn't make alone: whether to fix a race
+condition during a testing lab, whether to keep an imperfect auto-generated PR, and whether a
+demo login belongs in production. The agent was fastest at implementing; I was responsible for
 scope, risk, and intent.
 
-So my role became architect and auditor. I set the boundaries (layers, contracts, security), chose
-between designs, and demanded evidence. The skill that mattered most wasn't TypeScript; it was
-asking, "How would I know if this were wrong?" Next time I start a project with an agent, that
-question goes into the context file first, before a single feature.
+So my role became architect and auditor. I set the boundaries (layers, the shared contract,
+security rules), chose between designs, and demanded evidence before accepting any change. The
+skill that mattered most wasn't TypeScript. It was asking, "How would I know if this were
+wrong?" On my next agent-driven project, that question goes into the context file first,
+before a single feature is written.
 
 ## 5. What I'd do differently
 
