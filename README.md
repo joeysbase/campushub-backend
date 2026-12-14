@@ -11,7 +11,7 @@ steered by [`CLAUDE.md`](./CLAUDE.md) and verified by automated tests at every l
 | --- | --- |
 | **Live app** | **https://campushub-9b61.onrender.com** _(free tier: the first request after 15 idle minutes takes ~30–60 s to wake the server)_ |
 | **API health check** | https://campushub-9b61.onrender.com/api/v1/health |
-| **Screencast (5 min)** | _REPLACE with your public video link_ |
+| **Screencast (5 min)** | https://drive.google.com/file/d/1cfax96LGqG10DFBGbZqMhmv_GHqohtM8/view?usp=sharing |
 | **API contract** | [`docs/openapi.yaml`](./docs/openapi.yaml) (OpenAPI 3.0) |
 | **Release** | [`v1.0.0`](https://github.com/joeysbase/campushub-backend/releases/tag/v1.0.0) |
 
